@@ -20,10 +20,12 @@
     font-size: 17px; font-weight: 600; cursor: pointer;
   }
   .btn-gold { background: #d4af37; color: #1a1a1a; }
+  .btn-gold:disabled { background: #6b5d2a; color: #ccc; }
   .btn-plain { background: transparent; color: #f5eeda; border: 1px solid #8a7d5a; }
-  #hint {
+  #status {
     position: fixed; left: 0; right: 0; bottom: 18px; z-index: 9; text-align: center;
     color: #fff; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); pointer-events: none; display: none;
+    padding: 0 16px;
   }
   #watcher {
     position: fixed; inset: 0; z-index: 11; display: none;
@@ -40,11 +42,12 @@
   <p>Point your phone camera at the photo and watch it come to life.</p>
   <p style="font-size:14px; opacity:0.8;">Your browser will ask to use the camera. Tap Allow.</p>
   <div>
-    <button class="btn btn-gold" id="startBtn">Bring the photo to life</button>
+    <button class="btn btn-gold" id="startBtn" disabled>Loading...</button>
   </div>
   <div>
     <button class="btn btn-plain" id="watchBtn">Just watch the video</button>
   </div>
+  <p id="loadNote" style="font-size:13px; opacity:0.7;"></p>
 </div>
 
 <div id="watcher">
@@ -52,7 +55,7 @@
   <button class="btn btn-plain" id="closeWatchBtn">Back</button>
 </div>
 
-<div id="hint">Point your camera at the photo</div>
+<div id="status"></div>
 
 <a-scene
   id="scene"
@@ -61,8 +64,8 @@
   renderer="colorManagement: true, physicallyCorrectLights"
   vr-mode-ui="enabled: false"
   device-orientation-permission-ui="enabled: false">
-  <a-assets>
-    <video id="arVideo" src="./dogs-playing.mp4" loop playsinline crossorigin="anonymous" preload="auto"></video>
+  <a-assets timeout="30000">
+    <video id="arVideo" src="./dogs-playing.mp4" loop muted playsinline webkit-playsinline crossorigin="anonymous" preload="auto"></video>
   </a-assets>
   <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
   <a-entity id="target" mindar-image-target="targetIndex: 0">
@@ -73,28 +76,71 @@
 <script>
   const sceneEl = document.getElementById('scene');
   const overlay = document.getElementById('overlay');
-  const hint = document.getElementById('hint');
+  const statusEl = document.getElementById('status');
+  const startBtn = document.getElementById('startBtn');
+  const loadNote = document.getElementById('loadNote');
   const arVideo = document.getElementById('arVideo');
   const targetEl = document.getElementById('target');
   let started = false;
 
-  document.getElementById('startBtn').addEventListener('click', async () => {
+  function setStatus(text) {
+    statusEl.textContent = text;
+    statusEl.style.display = text ? 'block' : 'none';
+  }
+
+  // Enable the start button once the scene is ready
+  sceneEl.addEventListener('loaded', () => {
+    startBtn.disabled = false;
+    startBtn.textContent = 'Bring the photo to life';
+  });
+  // Safety net: if 'loaded' never fires (asset timeout), enable after 8s anyway
+  setTimeout(() => {
+    if (startBtn.disabled) {
+      startBtn.disabled = false;
+      startBtn.textContent = 'Bring the photo to life';
+      loadNote.textContent = 'Still loading in the background. You can tap start.';
+    }
+  }, 8000);
+
+  sceneEl.addEventListener('arReady', () => {
+    if (started) setStatus('Camera is on. Point it at the photo.');
+  });
+  sceneEl.addEventListener('arError', (e) => {
+    const msg = (e.detail && (e.detail.error || e.detail.message)) || 'unknown error';
+    setStatus('Camera problem: ' + msg + '. Check that camera access is allowed for this site.');
+    overlay.style.display = 'flex';
+  });
+
+  startBtn.addEventListener('click', () => {
     overlay.style.display = 'none';
-    hint.style.display = 'block';
-    // Prime the video element inside the user gesture so it can play later
-    try { arVideo.muted = true; await arVideo.play(); arVideo.pause(); arVideo.currentTime = 0; arVideo.muted = false; } catch (e) {}
+    setStatus('Starting the camera...');
+    // Prime the video in the background (muted autoplay is allowed). Do NOT await.
+    arVideo.muted = true;
+    const p = arVideo.play();
+    if (p && p.then) p.then(() => { arVideo.pause(); arVideo.currentTime = 0; }).catch(() => {});
     const arSystem = sceneEl.systems['mindar-image-system'];
-    arSystem.start();
-    started = true;
+    if (!arSystem) {
+      setStatus('The AR engine did not load. Check your connection and reload the page.');
+      overlay.style.display = 'flex';
+      return;
+    }
+    try {
+      arSystem.start();
+      started = true;
+    } catch (err) {
+      setStatus('Could not start the camera: ' + err.message);
+      overlay.style.display = 'flex';
+    }
   });
 
   targetEl.addEventListener('targetFound', () => {
-    hint.style.display = 'none';
-    arVideo.play().catch(() => {});
+    setStatus('');
+    arVideo.muted = false;
+    arVideo.play().catch(() => { arVideo.muted = true; arVideo.play().catch(() => {}); });
   });
   targetEl.addEventListener('targetLost', () => {
     arVideo.pause();
-    if (started) hint.style.display = 'block';
+    if (started) setStatus('Point your camera at the photo');
   });
 
   const watcher = document.getElementById('watcher');
