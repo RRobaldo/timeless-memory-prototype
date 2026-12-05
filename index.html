@@ -143,6 +143,27 @@
     if (started) setStatus('Point your camera at the photo');
   });
 
+  // If the phone rotates, restart the AR engine so it re-reads the new
+  // orientation. Without this, tracking only works in the starting orientation.
+  let lastOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+  let restartTimer = null;
+  function handleOrientationChange() {
+    const now = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+    if (now === lastOrientation) return;
+    lastOrientation = now;
+    if (!started) return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      const arSystem = sceneEl.systems['mindar-image-system'];
+      if (!arSystem) return;
+      setStatus('Adjusting to the new orientation...');
+      try { arSystem.stop(); } catch (e) {}
+      setTimeout(() => { try { arSystem.start(); } catch (e) {} }, 300);
+    }, 400);
+  }
+  window.addEventListener('orientationchange', handleOrientationChange);
+  window.addEventListener('resize', handleOrientationChange);
+
   const watcher = document.getElementById('watcher');
   const plainVideo = document.getElementById('plainVideo');
   document.getElementById('watchBtn').addEventListener('click', () => {
