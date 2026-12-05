@@ -33,6 +33,7 @@
   }
   #watcher video { width: 100%; max-height: 80vh; }
   #watcher .btn { margin-top: 16px; }
+  .a-enter-vr, .a-enter-ar { display: none !important; }
 </style>
 </head>
 <body>
@@ -63,6 +64,7 @@
   color-space="sRGB"
   renderer="colorManagement: true, physicallyCorrectLights, alpha: true"
   vr-mode-ui="enabled: false"
+  xr-mode-ui="enabled: false"
   device-orientation-permission-ui="enabled: false">
   <a-assets timeout="30000">
     <video id="arVideo" src="./dogs-playing.mp4" loop muted playsinline webkit-playsinline crossorigin="anonymous" preload="auto"></video>
