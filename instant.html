@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Timeless Memory - Instant Start</title>
+<link rel="preload" href="./target.mind" as="fetch" crossorigin>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: transparent; }
+  #loading {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(17,17,17,0.95); color: #f5eeda; text-align: center; padding: 24px;
+  }
+  #loading h1 { font-size: 26px; margin: 0 0 8px; color: #d4af37; letter-spacing: 0.5px; }
+  #loading p { font-size: 16px; line-height: 1.5; margin: 6px 0; max-width: 420px; }
+  .spinner {
+    width: 46px; height: 46px; margin: 20px 0 6px; border-radius: 50%;
+    border: 5px solid rgba(212,175,55,0.25); border-top-color: #d4af37;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status {
+    position: fixed; left: 0; right: 0; bottom: 18px; z-index: 9; text-align: center;
+    color: #fff; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); pointer-events: none; display: none;
+    padding: 0 16px;
+  }
+  #watchBtn {
+    position: fixed; right: 14px; bottom: 14px; z-index: 10; display: none;
+    padding: 10px 16px; border: 1px solid rgba(245,238,218,0.7); border-radius: 999px;
+    background: rgba(17,17,17,0.65); color: #f5eeda; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  #watcher {
+    position: fixed; inset: 0; z-index: 11; display: none;
+    background: #000; align-items: center; justify-content: center; flex-direction: column;
+  }
+  #watcher video { width: 100%; max-height: 80vh; }
+  #watcher .btn {
+    margin-top: 16px; padding: 12px 24px; border: 1px solid #8a7d5a; border-radius: 10px;
+    background: transparent; color: #f5eeda; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <h1>Timeless Memory</h1>
+  <p id="loadText">Getting your memory ready...</p>
+  <div class="spinner"></div>
+  <p style="font-size:14px; opacity:0.8;">Your browser will ask to use the camera. Tap Allow.</p>
+</div>
+
+<button id="watchBtn">Just watch the video</button>
+
+<div id="watcher">
+  <video id="plainVideo" src="./dogs-playing.mp4" controls playsinline></video>
+  <button class="btn" id="closeWatchBtn">Back</button>
+</div>
+
+<div id="status"></div>
+
+<a-scene
+  id="scene"
+  mindar-image="imageTargetSrc: ./target.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true, physicallyCorrectLights, alpha: true"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+  <a-assets timeout="8000">
+    <video id="arVideo" src="./dogs-playing.mp4" loop muted playsinline webkit-playsinline crossorigin="anonymous" preload="auto"></video>
+  </a-assets>
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+  <a-entity id="target" mindar-image-target="targetIndex: 0">
+    <a-plane id="videoPlane" src="#arVideo" width="1" height="0.5625" position="0 0 0" rotation="0 0 0"></a-plane>
+  </a-entity>
+</a-scene>
+
+<script>
+  const sceneEl = document.getElementById('scene');
+  const loading = document.getElementById('loading');
+  const loadText = document.getElementById('loadText');
+  const statusEl = document.getElementById('status');
+  const watchBtn = document.getElementById('watchBtn');
+  const arVideo = document.getElementById('arVideo');
+  const targetEl = document.getElementById('target');
+  let started = false;
+  let readyAt = 0;
+
+  function setStatus(text) {
+    statusEl.textContent = text;
+    statusEl.style.display = text ? 'block' : 'none';
+  }
+
+  // Start the engine automatically, but only after the scene and assets
+  // have had a chance to load. Starting everything at once (camera +
+  // tracking file + video) makes them fight each other and feels slow.
+  let startTriggered = false;
+  function autoStart() {
+    if (startTriggered) return;
+    startTriggered = true;
+    loadText.textContent = 'Starting the camera...';
+    arVideo.muted = true;
+    const p = arVideo.play();
+    if (p && p.then) p.then(() => { arVideo.pause(); arVideo.currentTime = 0; }).catch(() => {});
+    const arSystem = sceneEl.systems['mindar-image-system'];
+    if (!arSystem) {
+      loadText.textContent = 'The AR engine did not load. Check your connection and reload the page.';
+      return;
+    }
+    try {
+      arSystem.start();
+      started = true;
+    } catch (err) {
+      loadText.textContent = 'Could not start the camera: ' + err.message;
+    }
+  }
+  sceneEl.addEventListener('loaded', autoStart);
+  setTimeout(autoStart, 5000); // fallback: start anyway after 5s
+
+  sceneEl.addEventListener('arReady', () => {
+    readyAt = Date.now();
+    loading.style.display = 'none';
+    watchBtn.style.display = 'block';
+    if (restarting) {
+      restarting = false;
+      const arSystem = sceneEl.systems['mindar-image-system'];
+      const vid = arSystem && arSystem.video;
+      if (vid && restartAttempts < 2) {
+        const windowLandscape = window.innerWidth > window.innerHeight;
+        const videoLandscape = vid.videoWidth > vid.videoHeight;
+        if (vid.videoWidth === preRestartVideoW && windowLandscape !== videoLandscape) {
+          restartAttempts++;
+          restartAR();
+          return;
+        }
+      }
+      restartAttempts = 0;
+    }
+    if (started) setStatus('Camera is on. Point it at the photo.');
+  });
+  sceneEl.addEventListener('arError', (e) => {
+    const msg = (e.detail && (e.detail.error || e.detail.message)) || 'unknown error';
+    loadText.textContent = 'Camera problem: ' + msg + '. Check that camera access is allowed for this site, or tap "Just watch the video".';
+    watchBtn.style.display = 'block';
+  });
+
+  targetEl.addEventListener('targetFound', () => {
+    setStatus('');
+    arVideo.muted = false;
+    arVideo.play().catch(() => { arVideo.muted = true; arVideo.play().catch(() => {}); });
+  });
+  targetEl.addEventListener('targetLost', () => {
+    arVideo.pause();
+    if (started) setStatus('Point your camera at the photo');
+  });
+
+  let lastOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+  let restarting = false;
+  let restartAttempts = 0;
+  let preRestartVideoW = 0;
+
+  function restartAR() {
+    if (restarting || !started) return;
+    const arSystem = sceneEl.systems['mindar-image-system'];
+    if (!arSystem) return;
+    restarting = true;
+    if (arSystem.video) preRestartVideoW = arSystem.video.videoWidth;
+    setStatus('Adjusting to the new orientation...');
+    try { arSystem.stop(); } catch (e) {}
+    setTimeout(() => {
+      try { arSystem.start(); } catch (e) {}
+      setTimeout(() => {
+        if (restarting) {
+          try { arSystem.stop(); } catch (e) {}
+          setTimeout(() => { try { arSystem.start(); } catch (e) {} }, 800);
+        }
+      }, 6000);
+    }, 800);
+  }
+
+  function handleOrientationChange() {
+    const now = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
+    if (now === lastOrientation) return;
+    lastOrientation = now;
+    if (!started) return;
+    // Grace period: ignore flips in the first 4 seconds after the engine
+    // becomes ready, while the browser layout is still settling.
+    if (Date.now() - readyAt < 4000) return;
+    let lastW = window.innerWidth, lastH = window.innerHeight, stable = 0;
+    const iv = setInterval(() => {
+      if (window.innerWidth === lastW && window.innerHeight === lastH) {
+        stable++;
+        if (stable >= 3) { clearInterval(iv); restartAR(); }
+      } else {
+        lastW = window.innerWidth; lastH = window.innerHeight; stable = 0;
+      }
+    }, 150);
+    setTimeout(() => clearInterval(iv), 3000);
+  }
+  window.addEventListener('orientationchange', handleOrientationChange);
+  window.addEventListener('resize', handleOrientationChange);
+
+  const watcher = document.getElementById('watcher');
+  const plainVideo = document.getElementById('plainVideo');
+  watchBtn.addEventListener('click', () => {
+    watcher.style.display = 'flex';
+    plainVideo.play().catch(() => {});
+  });
+  document.getElementById('closeWatchBtn').addEventListener('click', () => {
+    plainVideo.pause();
+    watcher.style.display = 'none';
+  });
+</script>
+
+</body>
+</html>
