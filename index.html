@@ -8,58 +8,40 @@
 <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: transparent; }
-  #overlay {
-    position: fixed; inset: 0; z-index: 10;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: rgba(17,17,17,0.92); color: #f5eeda; text-align: center; padding: 24px;
-  }
-  #overlay h1 { font-size: 26px; margin: 0 0 8px; color: #d4af37; letter-spacing: 0.5px; }
-  #overlay p { font-size: 16px; line-height: 1.5; margin: 6px 0; max-width: 420px; }
-  .btn {
-    display: inline-block; margin: 14px 6px 0; padding: 14px 26px; border: none; border-radius: 10px;
-    font-size: 17px; font-weight: 600; cursor: pointer;
-  }
-  .btn-gold { background: #d4af37; color: #1a1a1a; }
-  .btn-gold:disabled { background: #6b5d2a; color: #ccc; }
-  .btn-plain { background: transparent; color: #f5eeda; border: 1px solid #8a7d5a; }
   #status {
-    position: fixed; left: 0; right: 0; bottom: 18px; z-index: 9; text-align: center;
-    color: #fff; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); pointer-events: none; display: none;
+    position: fixed; left: 0; right: 0; bottom: 64px; z-index: 9; text-align: center;
+    color: #fff; font-size: 16px; text-shadow: 0 1px 4px rgba(0,0,0,0.8); pointer-events: none;
     padding: 0 16px;
+  }
+  #watchBtn {
+    position: fixed; right: 14px; bottom: 14px; z-index: 10;
+    padding: 10px 16px; border: 1px solid rgba(245,238,218,0.7); border-radius: 999px;
+    background: rgba(17,17,17,0.65); color: #f5eeda; font-size: 14px; font-weight: 600; cursor: pointer;
   }
   #watcher {
     position: fixed; inset: 0; z-index: 11; display: none;
     background: #000; align-items: center; justify-content: center; flex-direction: column;
   }
   #watcher video { width: 100%; max-height: 80vh; }
-  #watcher .btn { margin-top: 16px; }
+  #watcher .btn {
+    margin-top: 16px; padding: 12px 24px; border: 1px solid #8a7d5a; border-radius: 10px;
+    background: transparent; color: #f5eeda; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
 </style>
 </head>
 <body>
 
-<div id="overlay">
-  <h1>Timeless Memory</h1>
-  <p>Point your phone camera at the photo and watch it come to life.</p>
-  <p style="font-size:14px; opacity:0.8;">Your browser will ask to use the camera. Tap Allow.</p>
-  <div>
-    <button class="btn btn-gold" id="startBtn" disabled>Loading...</button>
-  </div>
-  <div>
-    <button class="btn btn-plain" id="watchBtn">Just watch the video</button>
-  </div>
-  <p id="loadNote" style="font-size:13px; opacity:0.7;"></p>
-</div>
+<div id="status">Starting the camera... Tap Allow if asked.</div>
+<button id="watchBtn">Just watch the video</button>
 
 <div id="watcher">
   <video id="plainVideo" src="./dogs-playing.mp4" controls playsinline></video>
-  <button class="btn btn-plain" id="closeWatchBtn">Back</button>
+  <button class="btn" id="closeWatchBtn">Back</button>
 </div>
-
-<div id="status"></div>
 
 <a-scene
   id="scene"
-  mindar-image="imageTargetSrc: ./target.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no;"
+  mindar-image="imageTargetSrc: ./target.mind; autoStart: true; uiLoading: no; uiScanning: no; uiError: no;"
   color-space="sRGB"
   renderer="colorManagement: true, physicallyCorrectLights, alpha: true"
   vr-mode-ui="enabled: false"
@@ -75,32 +57,20 @@
 
 <script>
   const sceneEl = document.getElementById('scene');
-  const overlay = document.getElementById('overlay');
   const statusEl = document.getElementById('status');
-  const startBtn = document.getElementById('startBtn');
-  const loadNote = document.getElementById('loadNote');
   const arVideo = document.getElementById('arVideo');
   const targetEl = document.getElementById('target');
-  let started = false;
+  let started = true; // autoStart: the engine starts on its own
 
   function setStatus(text) {
     statusEl.textContent = text;
     statusEl.style.display = text ? 'block' : 'none';
   }
 
-  // Enable the start button once the scene is ready
-  sceneEl.addEventListener('loaded', () => {
-    startBtn.disabled = false;
-    startBtn.textContent = 'Bring the photo to life';
-  });
-  // Safety net: if 'loaded' never fires (asset timeout), enable after 8s anyway
-  setTimeout(() => {
-    if (startBtn.disabled) {
-      startBtn.disabled = false;
-      startBtn.textContent = 'Bring the photo to life';
-      loadNote.textContent = 'Still loading in the background. You can tap start.';
-    }
-  }, 8000);
+  // Prime the video (muted autoplay is allowed without a tap)
+  arVideo.muted = true;
+  const p = arVideo.play();
+  if (p && p.then) p.then(() => { arVideo.pause(); arVideo.currentTime = 0; }).catch(() => {});
 
   sceneEl.addEventListener('arReady', () => {
     if (restarting) {
@@ -124,30 +94,7 @@
   });
   sceneEl.addEventListener('arError', (e) => {
     const msg = (e.detail && (e.detail.error || e.detail.message)) || 'unknown error';
-    setStatus('Camera problem: ' + msg + '. Check that camera access is allowed for this site.');
-    overlay.style.display = 'flex';
-  });
-
-  startBtn.addEventListener('click', () => {
-    overlay.style.display = 'none';
-    setStatus('Starting the camera...');
-    // Prime the video in the background (muted autoplay is allowed). Do NOT await.
-    arVideo.muted = true;
-    const p = arVideo.play();
-    if (p && p.then) p.then(() => { arVideo.pause(); arVideo.currentTime = 0; }).catch(() => {});
-    const arSystem = sceneEl.systems['mindar-image-system'];
-    if (!arSystem) {
-      setStatus('The AR engine did not load. Check your connection and reload the page.');
-      overlay.style.display = 'flex';
-      return;
-    }
-    try {
-      arSystem.start();
-      started = true;
-    } catch (err) {
-      setStatus('Could not start the camera: ' + err.message);
-      overlay.style.display = 'flex';
-    }
+    setStatus('Camera problem: ' + msg + '. Check that camera access is allowed for this site, or tap "Just watch the video".');
   });
 
   targetEl.addEventListener('targetFound', () => {
