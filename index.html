@@ -41,6 +41,7 @@
     margin-top: 16px; padding: 12px 24px; border: 1px solid #8a7d5a; border-radius: 10px;
     background: transparent; color: #f5eeda; font-size: 16px; font-weight: 600; cursor: pointer;
   }
+  .a-enter-vr, .a-enter-ar { display: none !important; }
 </style>
 </head>
 <body>
@@ -67,6 +68,7 @@
   color-space="sRGB"
   renderer="colorManagement: true, physicallyCorrectLights, alpha: true"
   vr-mode-ui="enabled: false"
+  xr-mode-ui="enabled: false"
   device-orientation-permission-ui="enabled: false">
   <a-assets timeout="8000">
     <video id="arVideo" src="./dogs-playing.mp4" loop muted playsinline webkit-playsinline crossorigin="anonymous" preload="auto"></video>
