@@ -216,5 +216,14 @@
   });
 </script>
 
+<script>
+  // Remove A-Frame's VR/AR entry buttons (not used by this experience)
+  function killVRButtons() {
+    document.querySelectorAll('.a-enter-vr, .a-enter-ar, .a-enter-vr-modal').forEach(function(el) { el.remove(); });
+  }
+  new MutationObserver(killVRButtons).observe(document.body, { childList: true, subtree: true });
+  setInterval(killVRButtons, 500);
+  killVRButtons();
+</script>
 </body>
 </html>
