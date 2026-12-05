@@ -103,6 +103,23 @@
   }, 8000);
 
   sceneEl.addEventListener('arReady', () => {
+    if (restarting) {
+      restarting = false;
+      // Verify the camera track actually renegotiated to the new orientation.
+      // If the window flipped but the track kept its old dimensions, retry.
+      const arSystem = sceneEl.systems['mindar-image-system'];
+      const vid = arSystem && arSystem.video;
+      if (vid && restartAttempts < 2) {
+        const windowLandscape = window.innerWidth > window.innerHeight;
+        const videoLandscape = vid.videoWidth > vid.videoHeight;
+        if (vid.videoWidth === preRestartVideoW && windowLandscape !== videoLandscape) {
+          restartAttempts++;
+          restartAR();
+          return;
+        }
+      }
+      restartAttempts = 0;
+    }
     if (started) setStatus('Camera is on. Point it at the photo.');
   });
   sceneEl.addEventListener('arError', (e) => {
@@ -144,22 +161,51 @@
   });
 
   // If the phone rotates, restart the AR engine so it re-reads the new
-  // orientation. Without this, tracking only works in the starting orientation.
+  // orientation. The engine captures the camera dimensions once at start,
+  // so a rotation needs a fresh start with the new dimensions. The restart
+  // waits for the rotation to settle, gives the old camera track time to
+  // release, and retries if the track comes back with stale dimensions.
   let lastOrientation = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
-  let restartTimer = null;
+  let restarting = false;
+  let restartAttempts = 0;
+  let preRestartVideoW = 0;
+
+  function restartAR() {
+    if (restarting || !started) return;
+    const arSystem = sceneEl.systems['mindar-image-system'];
+    if (!arSystem) return;
+    restarting = true;
+    if (arSystem.video) preRestartVideoW = arSystem.video.videoWidth;
+    setStatus('Adjusting to the new orientation...');
+    try { arSystem.stop(); } catch (e) {}
+    setTimeout(() => {
+      try { arSystem.start(); } catch (e) {}
+      // Watchdog: if the engine does not come back in 6 seconds, try once more
+      setTimeout(() => {
+        if (restarting) {
+          try { arSystem.stop(); } catch (e) {}
+          setTimeout(() => { try { arSystem.start(); } catch (e) {} }, 800);
+        }
+      }, 6000);
+    }, 800);
+  }
+
   function handleOrientationChange() {
     const now = window.innerWidth > window.innerHeight ? 'landscape' : 'portrait';
     if (now === lastOrientation) return;
     lastOrientation = now;
     if (!started) return;
-    clearTimeout(restartTimer);
-    restartTimer = setTimeout(() => {
-      const arSystem = sceneEl.systems['mindar-image-system'];
-      if (!arSystem) return;
-      setStatus('Adjusting to the new orientation...');
-      try { arSystem.stop(); } catch (e) {}
-      setTimeout(() => { try { arSystem.start(); } catch (e) {} }, 300);
-    }, 400);
+    // Wait until the window size stops changing (rotation animation done)
+    let lastW = window.innerWidth, lastH = window.innerHeight, stable = 0;
+    const iv = setInterval(() => {
+      if (window.innerWidth === lastW && window.innerHeight === lastH) {
+        stable++;
+        if (stable >= 3) { clearInterval(iv); restartAR(); }
+      } else {
+        lastW = window.innerWidth; lastH = window.innerHeight; stable = 0;
+      }
+    }, 150);
+    setTimeout(() => clearInterval(iv), 3000);
   }
   window.addEventListener('orientationchange', handleOrientationChange);
   window.addEventListener('resize', handleOrientationChange);
